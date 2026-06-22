@@ -16,11 +16,17 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 // Allowed origins: Vercel frontend URL (set via env) + localhost for dev
-const allowedOrigins = [
-  process.env.FRONTEND_URL,       // e.g. https://travel-planner-xyz.vercel.app
+const allowedOrigins = new Set<string>([
   'http://localhost:3000',
-  'http://10.67.206.182:3000',
-].filter(Boolean) as string[];
+  'http://10.67.206.182:3000'
+]);
+
+if (process.env.FRONTEND_URL) {
+  process.env.FRONTEND_URL.split(/[\s,]+/)
+    .map(url => url.trim().replace(/\/$/, ''))
+    .filter(Boolean)
+    .forEach(url => allowedOrigins.add(url));
+}
 
 // Connect to Database
 connectDB();
@@ -31,7 +37,11 @@ app.use(cors({
   origin: (origin, callback) => {
     // Allow requests with no origin (mobile apps, curl, Render health checks)
     if (!origin) return callback(null, true);
-    if (allowedOrigins.includes(origin)) {
+    
+    const normalizedOrigin = origin.trim().replace(/\/$/, '');
+    
+    // Check if origin matches allowed origins or is a vercel subdomain
+    if (allowedOrigins.has(normalizedOrigin) || /^https:\/\/.*\.vercel\.app$/.test(normalizedOrigin)) {
       return callback(null, true);
     }
     return callback(new Error(`CORS: Origin ${origin} not allowed`));

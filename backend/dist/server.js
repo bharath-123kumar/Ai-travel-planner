@@ -17,13 +17,34 @@ const tripRoutes_1 = __importDefault(require("./routes/tripRoutes"));
 dotenv_1.default.config();
 const app = (0, express_1.default)();
 const PORT = process.env.PORT || 5000;
+// Allowed origins: Vercel frontend URL (set via env) + localhost for dev
+const allowedOrigins = new Set([
+    'http://localhost:3000',
+    'http://10.67.206.182:3000'
+]);
+if (process.env.FRONTEND_URL) {
+    process.env.FRONTEND_URL.split(/[\s,]+/)
+        .map(url => url.trim().replace(/\/$/, ''))
+        .filter(Boolean)
+        .forEach(url => allowedOrigins.add(url));
+}
 // Connect to Database
 (0, db_1.connectDB)();
 // Security Middlewares
 app.use((0, helmet_1.default)());
 app.use((0, cors_1.default)({
-    origin: '*', // Allow all for development & easy Vercel integration, can be customized later
-    credentials: true
+    origin: (origin, callback) => {
+        // Allow requests with no origin (mobile apps, curl, Render health checks)
+        if (!origin)
+            return callback(null, true);
+        const normalizedOrigin = origin.trim().replace(/\/$/, '');
+        // Check if origin matches allowed origins or is a vercel subdomain
+        if (allowedOrigins.has(normalizedOrigin) || /^https:\/\/.*\.vercel\.app$/.test(normalizedOrigin)) {
+            return callback(null, true);
+        }
+        return callback(new Error(`CORS: Origin ${origin} not allowed`));
+    },
+    credentials: true,
 }));
 // Rate Limiting (limit each IP to 100 requests per 15 minutes)
 const limiter = (0, express_rate_limit_1.default)({
@@ -36,8 +57,12 @@ app.use('/api', limiter);
 app.use(express_1.default.json({ limit: '10kb' }));
 // MongoDB injection protection
 app.use((0, express_mongo_sanitize_1.default)());
-// Custom XSS Protection Middleware
+// Custom XSS Protection Middleware (skip for auth routes — passwords must not be sanitized)
 const xssClean = (req, res, next) => {
+    // Skip XSS cleaning for auth endpoints — passwords contain arbitrary chars that must not be encoded
+    if (req.originalUrl.startsWith('/api/auth')) {
+        return next();
+    }
     const sanitize = (obj) => {
         if (typeof obj === 'string') {
             return (0, xss_1.default)(obj);
@@ -69,6 +94,10 @@ app.use('/api/trips', tripRoutes_1.default);
 // Health check endpoint
 app.get('/health', (req, res) => {
     res.status(200).json({ status: 'OK', message: 'Travel Planner backend is healthy' });
+});
+// Root welcome route
+app.get('/', (req, res) => {
+    res.status(200).send('Welcome to the Vagabond AI Travel Planner API. The backend is running perfectly! Access the app via the frontend at http://localhost:3000');
 });
 // Global Error Handler
 app.use(errorHandler_1.errorHandler);
