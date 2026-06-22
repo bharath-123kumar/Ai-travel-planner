@@ -39,8 +39,13 @@ app.use(express.json({ limit: '10kb' }));
 // MongoDB injection protection
 app.use(mongoSanitize());
 
-// Custom XSS Protection Middleware
+// Custom XSS Protection Middleware (skip for auth routes — passwords must not be sanitized)
 const xssClean = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  // Skip XSS cleaning for auth endpoints — passwords contain arbitrary chars that must not be encoded
+  if (req.path.startsWith('/api/auth')) {
+    return next();
+  }
+
   const sanitize = (obj: any): any => {
     if (typeof obj === 'string') {
       return xss(obj);
