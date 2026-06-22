@@ -21,7 +21,7 @@ connectDB();
 // Security Middlewares
 app.use(helmet());
 app.use(cors({
-  origin: '*', // Allow all for development & easy Vercel integration, can be customized later
+  origin: true, // This automatically reflects the request origin, allowing credentials to work across different Vercel domains
   credentials: true
 }));
 
@@ -72,6 +72,11 @@ app.use('/api/trips', tripRoutes);
 // Health check endpoint
 app.get('/health', (req, res) => {
   res.status(200).json({ status: 'OK', message: 'Travel Planner backend is healthy' });
+});
+
+// Root welcome route
+app.get('/', (req, res) => {
+  res.status(200).send('Welcome to the Vagabond AI Travel Planner API. The backend is running perfectly! Access the app via the frontend at http://localhost:3000');
 });
 
 // Global Error Handler
