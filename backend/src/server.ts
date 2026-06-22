@@ -15,14 +15,28 @@ dotenv.config();
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Allowed origins: Vercel frontend URL (set via env) + localhost for dev
+const allowedOrigins = [
+  process.env.FRONTEND_URL,       // e.g. https://travel-planner-xyz.vercel.app
+  'http://localhost:3000',
+  'http://10.67.206.182:3000',
+].filter(Boolean) as string[];
+
 // Connect to Database
 connectDB();
 
 // Security Middlewares
 app.use(helmet());
 app.use(cors({
-  origin: true, // This automatically reflects the request origin, allowing credentials to work across different Vercel domains
-  credentials: true
+  origin: (origin, callback) => {
+    // Allow requests with no origin (mobile apps, curl, Render health checks)
+    if (!origin) return callback(null, true);
+    if (allowedOrigins.includes(origin)) {
+      return callback(null, true);
+    }
+    return callback(new Error(`CORS: Origin ${origin} not allowed`));
+  },
+  credentials: true,
 }));
 
 // Rate Limiting (limit each IP to 100 requests per 15 minutes)
@@ -42,7 +56,7 @@ app.use(mongoSanitize());
 // Custom XSS Protection Middleware (skip for auth routes — passwords must not be sanitized)
 const xssClean = (req: express.Request, res: express.Response, next: express.NextFunction) => {
   // Skip XSS cleaning for auth endpoints — passwords contain arbitrary chars that must not be encoded
-  if (req.path.startsWith('/api/auth')) {
+  if (req.originalUrl.startsWith('/api/auth')) {
     return next();
   }
 
