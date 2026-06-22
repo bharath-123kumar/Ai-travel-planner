@@ -1,0 +1,83 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import rateLimit from 'express-rate-limit';
+import mongoSanitize from 'express-mongo-sanitize';
+import xss from 'xss';
+import dotenv from 'dotenv';
+import { connectDB } from './config/db';
+import { errorHandler } from './middleware/errorHandler';
+import authRoutes from './routes/authRoutes';
+import tripRoutes from './routes/tripRoutes';
+
+dotenv.config();
+
+const app = express();
+const PORT = process.env.PORT || 5000;
+
+// Connect to Database
+connectDB();
+
+// Security Middlewares
+app.use(helmet());
+app.use(cors({
+  origin: '*', // Allow all for development & easy Vercel integration, can be customized later
+  credentials: true
+}));
+
+// Rate Limiting (limit each IP to 100 requests per 15 minutes)
+const limiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  message: { message: 'Too many requests from this IP, please try again after 15 minutes' }
+});
+app.use('/api', limiter);
+
+// Request Parsing
+app.use(express.json({ limit: '10kb' }));
+
+// MongoDB injection protection
+app.use(mongoSanitize());
+
+// Custom XSS Protection Middleware
+const xssClean = (req: express.Request, res: express.Response, next: express.NextFunction) => {
+  const sanitize = (obj: any): any => {
+    if (typeof obj === 'string') {
+      return xss(obj);
+    }
+    if (Array.isArray(obj)) {
+      return obj.map(sanitize);
+    }
+    if (obj !== null && typeof obj === 'object') {
+      const cleaned: any = {};
+      for (const key in obj) {
+        cleaned[key] = sanitize(obj[key]);
+      }
+      return cleaned;
+    }
+    return obj;
+  };
+
+  if (req.body) req.body = sanitize(req.body);
+  if (req.query) req.query = sanitize(req.query);
+  if (req.params) req.params = sanitize(req.params);
+  next();
+};
+app.use(xssClean);
+
+// Routes
+app.use('/api/auth', authRoutes);
+app.use('/api/trips', tripRoutes);
+
+// Health check endpoint
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'OK', message: 'Travel Planner backend is healthy' });
+});
+
+// Global Error Handler
+app.use(errorHandler);
+
+// Start Server
+app.listen(PORT, () => {
+  console.log(`Server running on port ${PORT}`);
+});
